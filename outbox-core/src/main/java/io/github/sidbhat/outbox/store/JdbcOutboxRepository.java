@@ -6,11 +6,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.sidbhat.outbox.OutboxRecord;
 import io.github.sidbhat.outbox.OutboxStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * {@link OutboxRepository} backed by a PostgreSQL table.
@@ -27,7 +32,11 @@ public class JdbcOutboxRepository implements OutboxRepository {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final RowMapper<OutboxRecord> rowMapper = this::mapRow;
+
     private final String insertSql;
+    private final String claimSql;
+    private final String markPublishedSql;
 
     public JdbcOutboxRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, String tableName) {
         this.jdbcTemplate = jdbcTemplate;
@@ -36,6 +45,22 @@ public class JdbcOutboxRepository implements OutboxRepository {
                 INSERT INTO %s (id, aggregate_type, aggregate_id, event_type, destination, payload, headers,
                                 status, attempts, created_at, next_attempt_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.formatted(tableName);
+        // SKIP LOCKED is what makes it safe to run the relay on every instance of the
+        // application: rows locked by another poller are simply not returned, instead of
+        // blocking until that poller commits.
+        this.claimSql = """
+                SELECT id, aggregate_type, aggregate_id, event_type, destination, payload, headers,
+                       attempts, created_at
+                FROM %s
+                WHERE status = 'PENDING'
+                  AND next_attempt_at <= ?
+                ORDER BY sequence_number
+                LIMIT ?
+                FOR UPDATE SKIP LOCKED
+                """.formatted(tableName);
+        this.markPublishedSql = """
+                UPDATE %s SET status = 'PUBLISHED', published_at = ?, last_error = NULL WHERE id = ?
                 """.formatted(tableName);
     }
 
@@ -56,6 +81,29 @@ public class JdbcOutboxRepository implements OutboxRepository {
                 createdAt);
     }
 
+    @Override
+    public List<OutboxRecord> claimBatch(int limit, Instant now) {
+        return jdbcTemplate.query(claimSql, rowMapper, toTimestamp(now), limit);
+    }
+
+    @Override
+    public void markPublished(UUID id, Instant publishedAt) {
+        jdbcTemplate.update(markPublishedSql, toTimestamp(publishedAt), id);
+    }
+
+    private OutboxRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
+        return new OutboxRecord(
+                rs.getObject("id", UUID.class),
+                rs.getString("aggregate_type"),
+                rs.getString("aggregate_id"),
+                rs.getString("event_type"),
+                rs.getString("destination"),
+                rs.getString("payload"),
+                readHeaders(rs.getString("headers")),
+                rs.getInt("attempts"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant());
+    }
+
     private String writeHeaders(Map<String, String> headers) {
         if (headers.isEmpty()) {
             return null;
@@ -68,7 +116,7 @@ public class JdbcOutboxRepository implements OutboxRepository {
         }
     }
 
-    Map<String, String> readHeaders(String json) {
+    private Map<String, String> readHeaders(String json) {
         if (json == null || json.isEmpty()) {
             return Map.of();
         }

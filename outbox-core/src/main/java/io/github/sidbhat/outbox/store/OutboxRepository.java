@@ -2,6 +2,10 @@ package io.github.sidbhat.outbox.store;
 
 import io.github.sidbhat.outbox.OutboxRecord;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
 /**
  * Storage for outbox records.
  * <p>
@@ -14,4 +18,18 @@ public interface OutboxRepository {
      * Inserts a new pending record.
      */
     void insert(OutboxRecord record);
+
+    /**
+     * Locks and returns up to {@code limit} pending records that are due at {@code now},
+     * oldest first. Rows that another transaction has already locked are skipped, so
+     * several relay instances can poll the same table without publishing a row twice.
+     * <p>
+     * Must be called inside a transaction; the locks are held until it ends.
+     */
+    List<OutboxRecord> claimBatch(int limit, Instant now);
+
+    /**
+     * Marks a record as successfully published.
+     */
+    void markPublished(UUID id, Instant publishedAt);
 }
