@@ -32,4 +32,14 @@ public interface OutboxRepository {
      * Marks a record as successfully published.
      */
     void markPublished(UUID id, Instant publishedAt);
+
+    /**
+     * Records a failed attempt and schedules the next one.
+     */
+    void markForRetry(UUID id, int attempts, Instant nextAttemptAt, String error);
+
+    /**
+     * Records the final failed attempt. The relay will not pick the record up again.
+     */
+    void markDead(UUID id, int attempts, String error);
 }

@@ -9,6 +9,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -18,6 +19,10 @@ import java.util.List;
  * pending rows, sends each one and records the outcome. If the process dies part way
  * through, the transaction rolls back and the rows are picked up again later. That is
  * what makes delivery at-least-once.
+ * <p>
+ * A failed send is retried with backoff. After {@code maxAttempts} failures the event
+ * is marked {@code DEAD} and left for someone to investigate, so one poison message
+ * cannot block the relay forever.
  */
 public class OutboxRelay {
 
@@ -27,17 +32,25 @@ public class OutboxRelay {
     private final OutboxMessageSender sender;
     private final TransactionTemplate transactionTemplate;
     private final int batchSize;
+    private final int maxAttempts;
+    private final BackoffPolicy backoff;
     private final Clock clock;
 
     public OutboxRelay(OutboxRepository repository, OutboxMessageSender sender,
-                       PlatformTransactionManager transactionManager, int batchSize, Clock clock) {
+                       PlatformTransactionManager transactionManager, int batchSize, int maxAttempts,
+                       BackoffPolicy backoff, Clock clock) {
         if (batchSize < 1) {
             throw new IllegalArgumentException("batchSize must be at least 1");
+        }
+        if (maxAttempts < 1) {
+            throw new IllegalArgumentException("maxAttempts must be at least 1");
         }
         this.repository = repository;
         this.sender = sender;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.batchSize = batchSize;
+        this.maxAttempts = maxAttempts;
+        this.backoff = backoff;
         this.clock = clock;
     }
 
@@ -58,12 +71,27 @@ public class OutboxRelay {
     private void relay(OutboxRecord record) {
         try {
             sender.send(record);
-            repository.markPublished(record.id(), clock.instant());
-            log.debug("Published outbox event {} ({}) to {}", record.id(), record.eventType(), record.destination());
         }
         catch (Exception e) {
-            // Leave the row pending; it will be picked up again on the next poll.
-            log.warn("Failed to publish outbox event {} to {}: {}", record.id(), record.destination(), e.toString());
+            recordFailure(record, e);
+            return;
         }
+        repository.markPublished(record.id(), clock.instant());
+        log.debug("Published outbox event {} ({}) to {}", record.id(), record.eventType(), record.destination());
+    }
+
+    private void recordFailure(OutboxRecord record, Exception e) {
+        int attempts = record.attempts() + 1;
+        String error = e.toString();
+        if (attempts >= maxAttempts) {
+            repository.markDead(record.id(), attempts, error);
+            log.error("Giving up on outbox event {} to {} after {} attempts", record.id(), record.destination(),
+                    attempts, e);
+            return;
+        }
+        Instant nextAttempt = clock.instant().plus(backoff.delayFor(attempts));
+        repository.markForRetry(record.id(), attempts, nextAttempt, error);
+        log.warn("Failed to publish outbox event {} to {} (attempt {}/{}), retrying at {}: {}", record.id(),
+                record.destination(), attempts, maxAttempts, nextAttempt, e.toString());
     }
 }

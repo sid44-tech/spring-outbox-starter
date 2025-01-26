@@ -9,14 +9,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class OutboxRelayTest extends PostgresTestSupport {
 
+    private static final Duration BACKOFF = Duration.ofSeconds(30);
+    private static final int MAX_ATTEMPTS = 3;
+
     private final RecordingSender sender = new RecordingSender();
+    private final MutableClock clock = new MutableClock(Instant.now().truncatedTo(ChronoUnit.MILLIS));
 
     private JdbcOutboxRepository repository;
     private OutboxRelay relay;
@@ -24,7 +32,8 @@ class OutboxRelayTest extends PostgresTestSupport {
     @BeforeEach
     void setUp() {
         repository = new JdbcOutboxRepository(jdbcTemplate, new ObjectMapper(), TABLE);
-        relay = new OutboxRelay(repository, sender, transactionManager, 10, Clock.systemUTC());
+        relay = new OutboxRelay(repository, sender, transactionManager, 10, MAX_ATTEMPTS,
+                new ExponentialBackoff(BACKOFF, 2.0, Duration.ofMinutes(10)), clock);
     }
 
     @Test
@@ -36,19 +45,69 @@ class OutboxRelayTest extends PostgresTestSupport {
 
         assertThat(processed).isEqualTo(2);
         assertThat(sender.sentIds()).containsExactly(first, second);
-        assertThat(statusOf(first)).isEqualTo("PUBLISHED");
-        assertThat(statusOf(second)).isEqualTo("PUBLISHED");
+        assertThat(row(first)).containsEntry("status", "PUBLISHED");
+        assertThat(row(second)).containsEntry("status", "PUBLISHED");
         assertThat(relay.relayBatch()).isZero();
     }
 
     @Test
-    void leavesEventPendingWhenSendFails() {
+    void schedulesRetryWithBackoffWhenSendFails() {
         UUID id = insert("1");
         sender.failing = true;
 
         relay.relayBatch();
 
-        assertThat(statusOf(id)).isEqualTo("PENDING");
+        Map<String, Object> row = row(id);
+        assertThat(row).containsEntry("status", "PENDING").containsEntry("attempts", 1);
+        assertThat(row.get("last_error").toString()).contains("broker unavailable");
+        assertThat(nextAttemptAt(row)).isEqualTo(clock.instant().plus(BACKOFF));
+
+        // Not due yet, so the next poll leaves it alone.
+        assertThat(relay.relayBatch()).isZero();
+
+        // Once the backoff has passed and the broker is back, it goes through.
+        clock.advance(BACKOFF);
+        sender.failing = false;
+        assertThat(relay.relayBatch()).isEqualTo(1);
+        assertThat(row(id)).containsEntry("status", "PUBLISHED");
+        assertThat(row(id).get("last_error")).isNull();
+    }
+
+    @Test
+    void marksEventDeadAfterMaxAttempts() {
+        UUID id = insert("1");
+        sender.failing = true;
+
+        for (int i = 0; i < MAX_ATTEMPTS; i++) {
+            relay.relayBatch();
+            clock.advance(Duration.ofHours(1));
+        }
+
+        assertThat(row(id)).containsEntry("status", "DEAD").containsEntry("attempts", MAX_ATTEMPTS);
+        assertThat(relay.relayBatch()).isZero();
+    }
+
+    @Test
+    void oneFailingEventDoesNotStopTheRestOfTheBatch() {
+        UUID poison = insert("1");
+        UUID healthy = insert("2");
+        RecordingSender selective = new RecordingSender() {
+            @Override
+            public void send(OutboxRecord record) {
+                if (record.id().equals(poison)) {
+                    throw new IllegalArgumentException("message too large");
+                }
+                super.send(record);
+            }
+        };
+        relay = new OutboxRelay(repository, selective, transactionManager, 10, MAX_ATTEMPTS,
+                new ExponentialBackoff(BACKOFF, 2.0, Duration.ofMinutes(10)), clock);
+
+        relay.relayBatch();
+
+        assertThat(selective.sentIds()).containsExactly(healthy);
+        assertThat(row(poison)).containsEntry("status", "PENDING");
+        assertThat(row(healthy)).containsEntry("status", "PUBLISHED");
     }
 
     private UUID insert(String aggregateId) {
@@ -60,11 +119,43 @@ class OutboxRelayTest extends PostgresTestSupport {
                 .payload("{}")
                 .build();
         transactionTemplate.executeWithoutResult(status ->
-                repository.insert(OutboxRecord.newRecord(id, message, "{}", Instant.now())));
+                repository.insert(OutboxRecord.newRecord(id, message, "{}", clock.instant())));
         return id;
     }
 
-    private String statusOf(UUID id) {
-        return jdbcTemplate.queryForObject("SELECT status FROM " + TABLE + " WHERE id = ?", String.class, id);
+    private Map<String, Object> row(UUID id) {
+        return jdbcTemplate.queryForMap("SELECT * FROM " + TABLE + " WHERE id = ?", id);
+    }
+
+    private static Instant nextAttemptAt(Map<String, Object> row) {
+        return ((java.sql.Timestamp) row.get("next_attempt_at")).toInstant();
+    }
+
+    static final class MutableClock extends Clock {
+
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
     }
 }

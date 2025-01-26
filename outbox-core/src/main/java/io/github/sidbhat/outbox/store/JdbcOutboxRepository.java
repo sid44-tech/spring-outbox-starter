@@ -37,6 +37,8 @@ public class JdbcOutboxRepository implements OutboxRepository {
     private final String insertSql;
     private final String claimSql;
     private final String markPublishedSql;
+    private final String markForRetrySql;
+    private final String markDeadSql;
 
     public JdbcOutboxRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, String tableName) {
         this.jdbcTemplate = jdbcTemplate;
@@ -61,6 +63,12 @@ public class JdbcOutboxRepository implements OutboxRepository {
                 """.formatted(tableName);
         this.markPublishedSql = """
                 UPDATE %s SET status = 'PUBLISHED', published_at = ?, last_error = NULL WHERE id = ?
+                """.formatted(tableName);
+        this.markForRetrySql = """
+                UPDATE %s SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?
+                """.formatted(tableName);
+        this.markDeadSql = """
+                UPDATE %s SET status = 'DEAD', attempts = ?, last_error = ? WHERE id = ?
                 """.formatted(tableName);
     }
 
@@ -89,6 +97,16 @@ public class JdbcOutboxRepository implements OutboxRepository {
     @Override
     public void markPublished(UUID id, Instant publishedAt) {
         jdbcTemplate.update(markPublishedSql, toTimestamp(publishedAt), id);
+    }
+
+    @Override
+    public void markForRetry(UUID id, int attempts, Instant nextAttemptAt, String error) {
+        jdbcTemplate.update(markForRetrySql, attempts, toTimestamp(nextAttemptAt), error, id);
+    }
+
+    @Override
+    public void markDead(UUID id, int attempts, String error) {
+        jdbcTemplate.update(markDeadSql, attempts, error, id);
     }
 
     private OutboxRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
