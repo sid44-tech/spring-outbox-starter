@@ -51,15 +51,26 @@ public class JdbcOutboxRepository implements OutboxRepository {
         // SKIP LOCKED is what makes it safe to run the relay on every instance of the
         // application: rows locked by another poller are simply not returned, instead of
         // blocking until that poller commits.
+        //
+        // The NOT EXISTS keeps events for one aggregate in order. Only the oldest pending
+        // event of each aggregate is eligible, so a later event can't overtake an earlier
+        // one that is waiting for a retry or is locked by another instance (that row is
+        // still PENDING as far as we can see, so its successors stay ineligible).
         this.claimSql = """
-                SELECT id, aggregate_type, aggregate_id, event_type, destination, payload, headers,
-                       attempts, created_at
-                FROM %s
-                WHERE status = 'PENDING'
-                  AND next_attempt_at <= ?
-                ORDER BY sequence_number
+                SELECT e.id, e.aggregate_type, e.aggregate_id, e.event_type, e.destination, e.payload,
+                       e.headers, e.attempts, e.created_at
+                FROM %1$s e
+                WHERE e.status = 'PENDING'
+                  AND e.next_attempt_at <= ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM %1$s earlier
+                      WHERE earlier.aggregate_type = e.aggregate_type
+                        AND earlier.aggregate_id = e.aggregate_id
+                        AND earlier.status = 'PENDING'
+                        AND earlier.sequence_number < e.sequence_number)
+                ORDER BY e.sequence_number
                 LIMIT ?
-                FOR UPDATE SKIP LOCKED
+                FOR UPDATE OF e SKIP LOCKED
                 """.formatted(tableName);
         this.markPublishedSql = """
                 UPDATE %s SET status = 'PUBLISHED', published_at = ?, last_error = NULL WHERE id = ?

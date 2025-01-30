@@ -25,3 +25,9 @@ CREATE TABLE ${table} (
 CREATE INDEX ${table}_pending_idx
     ON ${table} (sequence_number)
     WHERE status = 'PENDING';
+
+-- Supports the "is there an older pending event for this aggregate?" check that keeps
+-- events for one aggregate in order.
+CREATE INDEX ${table}_aggregate_idx
+    ON ${table} (aggregate_type, aggregate_id, sequence_number)
+    WHERE status = 'PENDING';
