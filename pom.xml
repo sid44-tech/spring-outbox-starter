@@ -14,6 +14,7 @@
 
     <modules>
         <module>outbox-core</module>
+        <module>outbox-spring-boot-autoconfigure</module>
     </modules>
 
     <properties>
@@ -30,6 +31,16 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>io.github.sidbhat</groupId>
+                <artifactId>outbox-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.sidbhat</groupId>
+                <artifactId>outbox-spring-boot-autoconfigure</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
