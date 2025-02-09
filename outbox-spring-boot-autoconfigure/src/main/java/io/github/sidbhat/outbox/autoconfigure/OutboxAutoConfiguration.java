@@ -16,9 +16,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -30,10 +32,12 @@ import java.time.Clock;
  * application code calls and the JDBC repository behind it.
  * <p>
  * Runs after the DataSource and transaction manager have been configured (by JDBC or
- * JPA auto-configuration) because it only makes sense when both exist.
+ * JPA auto-configuration) because it only makes sense when both exist. If Flyway is on
+ * the classpath the outbox table is created on startup as well.
  */
-@AutoConfiguration(after = {DataSourceAutoConfiguration.class, TransactionAutoConfiguration.class,
-        JacksonAutoConfiguration.class})
+@AutoConfiguration(after = {DataSourceAutoConfiguration.class, DataSourceTransactionManagerAutoConfiguration.class,
+        TransactionAutoConfiguration.class, JacksonAutoConfiguration.class},
+        afterName = "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration")
 @ConditionalOnClass(JdbcTemplate.class)
 @ConditionalOnSingleCandidate(DataSource.class)
 @ConditionalOnBean(PlatformTransactionManager.class)
@@ -62,5 +66,17 @@ public class OutboxAutoConfiguration {
     @ConditionalOnMissingBean
     public OutboxPublisher outboxPublisher(OutboxRepository outboxRepository, PayloadSerializer outboxPayloadSerializer) {
         return new DefaultOutboxPublisher(outboxRepository, outboxPayloadSerializer, Clock.systemUTC());
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.flywaydb.core.Flyway")
+    @ConditionalOnProperty(prefix = "outbox.schema", name = "initialize", havingValue = "true", matchIfMissing = true)
+    static class SchemaConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        OutboxSchemaInitializer outboxSchemaInitializer(DataSource dataSource, OutboxProperties properties) {
+            return new OutboxSchemaInitializer(dataSource, properties.getTableName());
+        }
     }
 }

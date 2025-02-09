@@ -15,7 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OutboxAutoConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, OutboxAutoConfiguration.class));
+            .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, OutboxAutoConfiguration.class))
+            .withPropertyValues("outbox.schema.initialize=false");
 
     @Test
     void createsPublisherWhenDataSourceAndTransactionManagerExist() {
