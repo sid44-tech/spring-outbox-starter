@@ -1,1 +1,3 @@
 io.github.sidbhat.outbox.autoconfigure.OutboxAutoConfiguration
+io.github.sidbhat.outbox.autoconfigure.OutboxKafkaAutoConfiguration
+io.github.sidbhat.outbox.autoconfigure.OutboxRelayAutoConfiguration
