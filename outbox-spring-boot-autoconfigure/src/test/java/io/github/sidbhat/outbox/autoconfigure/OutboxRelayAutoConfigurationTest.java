@@ -6,7 +6,10 @@ import io.github.sidbhat.outbox.relay.OutboxRelayScheduler;
 import io.github.sidbhat.outbox.sender.OutboxMessageSender;
 import io.github.sidbhat.outbox.sender.kafka.KafkaOutboxMessageSender;
 import org.junit.jupiter.api.Test;
+import io.github.sidbhat.outbox.sender.rabbit.RabbitOutboxMessageSender;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -22,8 +25,8 @@ class OutboxRelayAutoConfigurationTest {
     // Long poll interval: the relay must never actually run against the fake DataSource.
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, KafkaAutoConfiguration.class,
-                    OutboxAutoConfiguration.class, OutboxKafkaAutoConfiguration.class,
-                    OutboxRelayAutoConfiguration.class))
+                    RabbitAutoConfiguration.class, OutboxAutoConfiguration.class, OutboxKafkaAutoConfiguration.class,
+                    OutboxRabbitAutoConfiguration.class, OutboxRelayAutoConfiguration.class))
             .withUserConfiguration(TestDatabaseConfiguration.class)
             .withPropertyValues("outbox.schema.initialize=false", "outbox.relay.poll-interval=1h");
 
@@ -40,8 +43,16 @@ class OutboxRelayAutoConfigurationTest {
     }
 
     @Test
-    void noRelayWithoutASender() {
+    void usesRabbitWhenKafkaIsAbsent() {
         contextRunner.withClassLoader(new FilteredClassLoader(KafkaTemplate.class)).run(context -> {
+            assertThat(context).hasSingleBean(RabbitOutboxMessageSender.class);
+            assertThat(context).hasSingleBean(OutboxRelay.class);
+        });
+    }
+
+    @Test
+    void noRelayWithoutASender() {
+        contextRunner.withClassLoader(new FilteredClassLoader(KafkaTemplate.class, RabbitTemplate.class)).run(context -> {
             assertThat(context).doesNotHaveBean(OutboxMessageSender.class);
             assertThat(context).doesNotHaveBean(OutboxRelay.class);
         });
