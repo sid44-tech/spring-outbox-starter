@@ -5,6 +5,7 @@ import io.github.sidbhat.outbox.sender.sqs.SqsOutboxMessageSender;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.context.annotation.Bean;
 import software.amazon.awssdk.services.sqs.SqsClient;
@@ -21,6 +22,7 @@ import software.amazon.awssdk.services.sqs.SqsClient;
         before = OutboxRelayAutoConfiguration.class)
 @ConditionalOnClass(SqsClient.class)
 @ConditionalOnSingleCandidate(SqsClient.class)
+@ConditionalOnProperty(prefix = "outbox", name = "broker", havingValue = "sqs", matchIfMissing = true)
 public class OutboxSqsAutoConfiguration {
 
     @Bean

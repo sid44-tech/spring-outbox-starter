@@ -20,6 +20,12 @@ public class OutboxProperties {
      */
     private String tableName = "outbox_event";
 
+    /**
+     * Which broker to publish to. Only needed when more than one broker client is on
+     * the classpath; otherwise the one that is present is used.
+     */
+    private Broker broker;
+
     private final Schema schema = new Schema();
 
     private final Relay relay = new Relay();
@@ -40,12 +46,24 @@ public class OutboxProperties {
         this.tableName = tableName;
     }
 
+    public Broker getBroker() {
+        return broker;
+    }
+
+    public void setBroker(Broker broker) {
+        this.broker = broker;
+    }
+
     public Schema getSchema() {
         return schema;
     }
 
     public Relay getRelay() {
         return relay;
+    }
+
+    public enum Broker {
+        KAFKA, RABBITMQ, SQS
     }
 
     public static class Schema {
