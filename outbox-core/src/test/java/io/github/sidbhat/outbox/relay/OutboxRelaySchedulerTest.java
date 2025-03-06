@@ -16,6 +16,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class OutboxRelaySchedulerTest extends PostgresTestSupport {
 
@@ -46,6 +50,19 @@ class OutboxRelaySchedulerTest extends PostgresTestSupport {
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
                 assertThat(sender.sentIds()).containsExactly(id));
+    }
+
+    @Test
+    void keepsPollingAfterAFailedPoll() {
+        OutboxRelay flakyRelay = mock(OutboxRelay.class);
+        when(flakyRelay.relayBatch())
+                .thenThrow(new IllegalStateException("database is restarting"))
+                .thenReturn(0);
+        scheduler = new OutboxRelayScheduler(flakyRelay, Duration.ofMillis(20));
+
+        scheduler.start();
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(flakyRelay, atLeast(3)).relayBatch());
     }
 
     @Test

@@ -41,10 +41,22 @@ public class OutboxRelayScheduler implements SmartLifecycle {
             thread.setDaemon(true);
             return thread;
         });
-        executor.scheduleWithFixedDelay(relay::relayBatch, pollInterval.toMillis(), pollInterval.toMillis(),
+        executor.scheduleWithFixedDelay(this::poll, pollInterval.toMillis(), pollInterval.toMillis(),
                 TimeUnit.MILLISECONDS);
         running = true;
         log.info("Outbox relay started, polling every {}", pollInterval);
+    }
+
+    private void poll() {
+        try {
+            relay.relayBatch();
+        }
+        catch (Throwable ex) {
+            // Must not let anything escape: a ScheduledExecutorService silently cancels a
+            // task whose run throws, and the relay would stop for good after, say, one
+            // database failover.
+            log.error("Outbox relay poll failed, will retry in {}", pollInterval, ex);
+        }
     }
 
     @Override
