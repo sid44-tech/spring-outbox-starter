@@ -28,6 +28,9 @@ public class OutboxRelay {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 
+    /** Keeps a huge exception message (some brokers echo the whole payload) out of the table. */
+    static final int MAX_ERROR_LENGTH = 2000;
+
     private final OutboxRepository repository;
     private final OutboxMessageSender sender;
     private final TransactionTemplate transactionTemplate;
@@ -82,7 +85,7 @@ public class OutboxRelay {
 
     private void recordFailure(OutboxRecord record, Exception e) {
         int attempts = record.attempts() + 1;
-        String error = e.toString();
+        String error = describe(e);
         if (attempts >= maxAttempts) {
             repository.markDead(record.id(), attempts, error);
             log.error("Giving up on outbox event {} to {} after {} attempts", record.id(), record.destination(),
@@ -92,6 +95,27 @@ public class OutboxRelay {
         Instant nextAttempt = clock.instant().plus(backoff.delayFor(attempts));
         repository.markForRetry(record.id(), attempts, nextAttempt, error);
         log.warn("Failed to publish outbox event {} to {} (attempt {}/{}), retrying at {}: {}", record.id(),
-                record.destination(), attempts, maxAttempts, nextAttempt, e.toString());
+                record.destination(), attempts, maxAttempts, nextAttempt, error);
+    }
+
+    /**
+     * The exception and its causes on one line, e.g.
+     * {@code KafkaException: Send failed <- TimeoutException: Topic orders not present}.
+     */
+    static String describe(Throwable e) {
+        StringBuilder text = new StringBuilder();
+        for (Throwable t = e; t != null && text.length() < MAX_ERROR_LENGTH; t = t.getCause()) {
+            if (!text.isEmpty()) {
+                text.append(" <- ");
+            }
+            text.append(t.getClass().getSimpleName());
+            if (t.getMessage() != null) {
+                text.append(": ").append(t.getMessage());
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return text.length() <= MAX_ERROR_LENGTH ? text.toString() : text.substring(0, MAX_ERROR_LENGTH);
     }
 }

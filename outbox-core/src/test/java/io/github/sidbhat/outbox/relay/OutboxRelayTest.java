@@ -110,6 +110,20 @@ class OutboxRelayTest extends PostgresTestSupport {
         assertThat(row(healthy)).containsEntry("status", "PUBLISHED");
     }
 
+    @Test
+    void storesShortErrorWithCauseChain() {
+        UUID id = insert("1");
+        relay = new OutboxRelay(repository, record -> {
+            throw new IllegalStateException("Send failed", new RuntimeException("x".repeat(10_000)));
+        }, transactionManager, 10, MAX_ATTEMPTS, new ExponentialBackoff(BACKOFF, 2.0, Duration.ofMinutes(10)), clock);
+
+        relay.relayBatch();
+
+        String error = (String) row(id).get("last_error");
+        assertThat(error).startsWith("IllegalStateException: Send failed <- RuntimeException: xxx");
+        assertThat(error).hasSize(OutboxRelay.MAX_ERROR_LENGTH);
+    }
+
     private UUID insert(String aggregateId) {
         UUID id = UUID.randomUUID();
         OutboxMessage message = OutboxMessage.builder()
