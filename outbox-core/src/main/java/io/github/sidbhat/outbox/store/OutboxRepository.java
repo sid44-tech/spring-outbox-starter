@@ -42,4 +42,12 @@ public interface OutboxRepository {
      * Records the final failed attempt. The relay will not pick the record up again.
      */
     void markDead(UUID id, int attempts, String error);
+
+    /**
+     * Deletes up to {@code limit} published records that were published before
+     * {@code cutoff}. Pending and dead records are never deleted.
+     *
+     * @return the number of deleted records
+     */
+    int deletePublishedBefore(Instant cutoff, int limit);
 }

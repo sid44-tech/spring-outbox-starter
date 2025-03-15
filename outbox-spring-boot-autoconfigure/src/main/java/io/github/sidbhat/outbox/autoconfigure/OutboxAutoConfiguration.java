@@ -5,6 +5,7 @@ import io.github.sidbhat.outbox.DefaultOutboxPublisher;
 import io.github.sidbhat.outbox.JacksonPayloadSerializer;
 import io.github.sidbhat.outbox.OutboxPublisher;
 import io.github.sidbhat.outbox.PayloadSerializer;
+import io.github.sidbhat.outbox.retention.OutboxCleaner;
 import io.github.sidbhat.outbox.store.JdbcOutboxRepository;
 import io.github.sidbhat.outbox.store.OutboxRepository;
 import org.springframework.beans.factory.ObjectProvider;
@@ -66,6 +67,15 @@ public class OutboxAutoConfiguration {
     @ConditionalOnMissingBean
     public OutboxPublisher outboxPublisher(OutboxRepository outboxRepository, PayloadSerializer outboxPayloadSerializer) {
         return new DefaultOutboxPublisher(outboxRepository, outboxPayloadSerializer, Clock.systemUTC());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "outbox.retention", name = "enabled", havingValue = "true", matchIfMissing = true)
+    public OutboxCleaner outboxCleaner(OutboxRepository outboxRepository, OutboxProperties properties) {
+        OutboxProperties.Retention retention = properties.getRetention();
+        return new OutboxCleaner(outboxRepository, retention.getPublishedTtl(), retention.getInterval(),
+                Clock.systemUTC());
     }
 
     @Configuration(proxyBeanMethods = false)

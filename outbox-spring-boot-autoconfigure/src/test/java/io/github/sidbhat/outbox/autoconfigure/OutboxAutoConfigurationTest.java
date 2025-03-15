@@ -2,6 +2,7 @@ package io.github.sidbhat.outbox.autoconfigure;
 
 import io.github.sidbhat.outbox.OutboxPublisher;
 import io.github.sidbhat.outbox.PayloadSerializer;
+import io.github.sidbhat.outbox.retention.OutboxCleaner;
 import io.github.sidbhat.outbox.store.OutboxRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -24,7 +25,18 @@ class OutboxAutoConfigurationTest {
             assertThat(context).hasSingleBean(OutboxPublisher.class);
             assertThat(context).hasSingleBean(OutboxRepository.class);
             assertThat(context).hasSingleBean(PayloadSerializer.class);
+            assertThat(context).hasSingleBean(OutboxCleaner.class);
         });
+    }
+
+    @Test
+    void retentionCanBeDisabled() {
+        contextRunner.withUserConfiguration(TestDatabaseConfiguration.class)
+                .withPropertyValues("outbox.retention.enabled=false")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(OutboxPublisher.class);
+                    assertThat(context).doesNotHaveBean(OutboxCleaner.class);
+                });
     }
 
     @Test

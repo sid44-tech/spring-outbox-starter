@@ -39,6 +39,7 @@ public class JdbcOutboxRepository implements OutboxRepository {
     private final String markPublishedSql;
     private final String markForRetrySql;
     private final String markDeadSql;
+    private final String deletePublishedSql;
 
     public JdbcOutboxRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, String tableName) {
         this.jdbcTemplate = jdbcTemplate;
@@ -81,6 +82,13 @@ public class JdbcOutboxRepository implements OutboxRepository {
         this.markDeadSql = """
                 UPDATE %s SET status = 'DEAD', attempts = ?, last_error = ? WHERE id = ?
                 """.formatted(tableName);
+        // Delete in chunks so a large backlog doesn't turn into one huge, long-running delete.
+        this.deletePublishedSql = """
+                DELETE FROM %1$s WHERE id IN (
+                    SELECT id FROM %1$s
+                    WHERE status = 'PUBLISHED' AND published_at < ?
+                    LIMIT ?)
+                """.formatted(tableName);
     }
 
     @Override
@@ -118,6 +126,11 @@ public class JdbcOutboxRepository implements OutboxRepository {
     @Override
     public void markDead(UUID id, int attempts, String error) {
         jdbcTemplate.update(markDeadSql, attempts, error, id);
+    }
+
+    @Override
+    public int deletePublishedBefore(Instant cutoff, int limit) {
+        return jdbcTemplate.update(deletePublishedSql, toTimestamp(cutoff), limit);
     }
 
     private OutboxRecord mapRow(ResultSet rs, int rowNum) throws SQLException {

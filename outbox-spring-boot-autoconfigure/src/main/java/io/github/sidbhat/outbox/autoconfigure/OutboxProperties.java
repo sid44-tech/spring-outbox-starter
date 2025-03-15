@@ -30,6 +30,8 @@ public class OutboxProperties {
 
     private final Relay relay = new Relay();
 
+    private final Retention retention = new Retention();
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -60,6 +62,10 @@ public class OutboxProperties {
 
     public Relay getRelay() {
         return relay;
+    }
+
+    public Retention getRetention() {
+        return retention;
     }
 
     public enum Broker {
@@ -196,6 +202,48 @@ public class OutboxProperties {
 
         public void setMaxDelay(Duration maxDelay) {
             this.maxDelay = maxDelay;
+        }
+    }
+
+    public static class Retention {
+
+        /**
+         * Whether to periodically delete published events.
+         */
+        private boolean enabled = true;
+
+        /**
+         * How long to keep events after they were published.
+         */
+        private Duration publishedTtl = Duration.ofDays(7);
+
+        /**
+         * How often to run the cleanup.
+         */
+        private Duration interval = Duration.ofHours(1);
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public Duration getPublishedTtl() {
+            return publishedTtl;
+        }
+
+        public void setPublishedTtl(Duration publishedTtl) {
+            this.publishedTtl = publishedTtl;
+        }
+
+        public Duration getInterval() {
+            return interval;
+        }
+
+        public void setInterval(Duration interval) {
+            this.interval = interval;
         }
     }
 }
