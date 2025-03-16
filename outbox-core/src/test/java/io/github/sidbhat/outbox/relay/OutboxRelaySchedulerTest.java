@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -63,6 +64,18 @@ class OutboxRelaySchedulerTest extends PostgresTestSupport {
         scheduler.start();
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(flakyRelay, atLeast(3)).relayBatch());
+    }
+
+    @Test
+    void drainsBacklogWithinOnePoll() {
+        OutboxRelay busyRelay = mock(OutboxRelay.class);
+        when(busyRelay.relayBatch()).thenReturn(10, 10, 3, 0);
+        scheduler = new OutboxRelayScheduler(busyRelay, Duration.ofHours(1));
+        scheduler.start();
+
+        scheduler.poll();
+
+        verify(busyRelay, times(4)).relayBatch();
     }
 
     @Test

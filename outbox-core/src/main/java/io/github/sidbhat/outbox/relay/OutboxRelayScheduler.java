@@ -47,9 +47,18 @@ public class OutboxRelayScheduler implements SmartLifecycle {
         log.info("Outbox relay started, polling every {}", pollInterval);
     }
 
-    private void poll() {
+    /**
+     * Relays batches until the outbox has nothing due, then goes back to sleep. Under
+     * load this means a backlog drains as fast as the broker accepts it instead of one
+     * batch per poll interval.
+     */
+    void poll() {
         try {
-            relay.relayBatch();
+            int processed;
+            do {
+                processed = relay.relayBatch();
+            }
+            while (processed > 0 && running && !Thread.currentThread().isInterrupted());
         }
         catch (Throwable ex) {
             // Must not let anything escape: a ScheduledExecutorService silently cancels a
