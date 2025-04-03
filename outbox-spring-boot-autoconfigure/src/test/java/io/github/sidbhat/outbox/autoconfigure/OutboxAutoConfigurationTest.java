@@ -52,6 +52,14 @@ class OutboxAutoConfigurationTest {
     }
 
     @Test
+    void failsFastOnInvalidTableName() {
+        contextRunner.withUserConfiguration(TestDatabaseConfiguration.class)
+                .withPropertyValues("outbox.table-name=outbox; DROP TABLE orders")
+                .run(context -> assertThat(context).hasFailed()
+                        .getFailure().rootCause().hasMessageContaining("Invalid outbox table name"));
+    }
+
+    @Test
     void backsOffWhenUserDefinesTheirOwnSerializer() {
         contextRunner.withUserConfiguration(TestDatabaseConfiguration.class, CustomSerializerConfiguration.class)
                 .run(context -> assertThat(context.getBean(PayloadSerializer.class))

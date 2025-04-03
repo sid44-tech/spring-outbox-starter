@@ -16,6 +16,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * {@link OutboxRepository} backed by a PostgreSQL table.
@@ -30,6 +31,9 @@ public class JdbcOutboxRepository implements OutboxRepository {
     private static final TypeReference<Map<String, String>> HEADERS_TYPE = new TypeReference<>() {
     };
 
+    // Leaves room for the "_aggregate_idx" style suffixes within PostgreSQL's 63 chars.
+    private static final Pattern TABLE_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,47}");
+
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final RowMapper<OutboxRecord> rowMapper = this::mapRow;
@@ -42,6 +46,7 @@ public class JdbcOutboxRepository implements OutboxRepository {
     private final String deletePublishedSql;
 
     public JdbcOutboxRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, String tableName) {
+        requireValidTableName(tableName);
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.insertSql = """
@@ -89,6 +94,18 @@ public class JdbcOutboxRepository implements OutboxRepository {
                     WHERE status = 'PUBLISHED' AND published_at < ?
                     LIMIT ?)
                 """.formatted(tableName);
+    }
+
+    /**
+     * The table name is concatenated into SQL, so it must be a plain identifier. This
+     * keeps a typo (or worse) in configuration from turning into broken or injected SQL.
+     */
+    public static String requireValidTableName(String tableName) {
+        if (tableName == null || !TABLE_NAME.matcher(tableName).matches()) {
+            throw new IllegalArgumentException("Invalid outbox table name '" + tableName
+                    + "': use letters, digits and underscores only (max 48 characters)");
+        }
+        return tableName;
     }
 
     @Override

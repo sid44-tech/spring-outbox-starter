@@ -1,5 +1,6 @@
 package io.github.sidbhat.outbox.autoconfigure;
 
+import io.github.sidbhat.outbox.store.JdbcOutboxRepository;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.InitializingBean;
 
@@ -23,7 +24,7 @@ public class OutboxSchemaInitializer implements InitializingBean {
 
     public OutboxSchemaInitializer(DataSource dataSource, String tableName) {
         this.dataSource = dataSource;
-        this.tableName = tableName;
+        this.tableName = JdbcOutboxRepository.requireValidTableName(tableName);
     }
 
     @Override
