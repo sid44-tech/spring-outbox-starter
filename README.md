@@ -258,6 +258,38 @@ into your migrations, replacing `${table}` with the table name.
 | `outbox.retention.published-ttl`         | `7d`           | How long to keep published events.                   |
 | `outbox.retention.interval`              | `1h`           | How often the cleanup runs.                          |
 
+## Guarantees and limitations
+
+Worth knowing before you rely on it:
+
+* **At-least-once, not exactly-once.** See above; consumers must deduplicate.
+* **Ordering is per aggregate**, by the order rows were *inserted*. Two transactions
+  that write events for the same aggregate concurrently can commit in the opposite
+  order to their inserts. In practice the aggregate's own row lock (you are updating
+  the order, after all) serializes them, but the outbox can't guarantee that for you.
+* **One poison event holds back its aggregate** until it is retried successfully or
+  marked `DEAD`. Events for other aggregates are not affected.
+* **Locks are held while sending.** The relay keeps its batch locked for the duration
+  of the broker calls. With the defaults (100 events, 10s timeout) a broker outage can
+  keep a transaction open for a while; lower `batch-size` or `send-timeout` if that
+  matters.
+* **Publish latency is up to `poll-interval`** when the relay is idle.
+* **PostgreSQL only** for now. The claim query uses `FOR UPDATE SKIP LOCKED`, which
+  MySQL 8 also supports, so a MySQL dialect would mostly be a different migration.
+
+## Where to take it next
+
+Deliberately left out of this first version:
+
+* A `@PublishEvent` annotation (AOP) as sugar on top of `OutboxPublisher`, e.g.
+  publishing the method's return value.
+* Actuator metrics: backlog size, dead events, publish latency.
+* Waking the relay right after commit with a `TransactionSynchronization` instead of
+  waiting for the next poll.
+* Liquibase support and more databases.
+* Sending Kafka batches asynchronously instead of one acknowledged send at a time.
+* Publishing to Maven Central.
+
 ## Running the example
 
 [`examples/order-service`](examples/order-service) is a small Spring Boot app with
