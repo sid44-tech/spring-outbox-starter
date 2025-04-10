@@ -11,6 +11,27 @@
 
     <name>Spring Outbox Parent</name>
     <description>Transactional outbox pattern for Spring Boot</description>
+    <url>https://github.com/sid44-tech/spring-outbox-starter</url>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/license/mit</url>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <id>sid44-tech</id>
+            <name>Sid Bhat</name>
+        </developer>
+    </developers>
+
+    <scm>
+        <url>https://github.com/sid44-tech/spring-outbox-starter</url>
+        <connection>scm:git:https://github.com/sid44-tech/spring-outbox-starter.git</connection>
+        <developerConnection>scm:git:git@github.com:sid44-tech/spring-outbox-starter.git</developerConnection>
+    </scm>
 
     <modules>
         <module>outbox-core</module>
@@ -30,6 +51,8 @@
 
         <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
+        <maven-source-plugin.version>3.3.1</maven-source-plugin.version>
+        <maven-javadoc-plugin.version>3.11.2</maven-javadoc-plugin.version>
     </properties>
 
     <dependencyManagement>
@@ -90,4 +113,41 @@
             </plugins>
         </pluginManagement>
     </build>
+
+    <profiles>
+        <!-- Maven Central wants sources and javadoc jars next to every artifact. -->
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <version>${maven-source-plugin.version}</version>
+                        <executions>
+                            <execution>
+                                <id>attach-sources</id>
+                                <goals>
+                                    <goal>jar-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <version>${maven-javadoc-plugin.version}</version>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <goals>
+                                    <goal>jar</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
