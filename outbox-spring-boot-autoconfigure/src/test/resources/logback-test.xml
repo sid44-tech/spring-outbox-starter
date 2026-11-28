@@ -5,7 +5,7 @@
         </encoder>
     </appender>
 
-    <logger name="io.github.sidbhat.outbox" level="DEBUG"/>
+    <logger name="io.github.sid44tech.outbox" level="DEBUG"/>
     <logger name="org.testcontainers" level="WARN"/>
     <logger name="org.flywaydb" level="WARN"/>
 

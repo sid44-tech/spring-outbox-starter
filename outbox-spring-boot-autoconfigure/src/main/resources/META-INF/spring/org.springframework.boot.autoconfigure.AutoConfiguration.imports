@@ -1,5 +1,5 @@
-io.github.sidbhat.outbox.autoconfigure.OutboxAutoConfiguration
-io.github.sidbhat.outbox.autoconfigure.OutboxKafkaAutoConfiguration
-io.github.sidbhat.outbox.autoconfigure.OutboxRabbitAutoConfiguration
-io.github.sidbhat.outbox.autoconfigure.OutboxSqsAutoConfiguration
-io.github.sidbhat.outbox.autoconfigure.OutboxRelayAutoConfiguration
+io.github.sid44tech.outbox.autoconfigure.OutboxAutoConfiguration
+io.github.sid44tech.outbox.autoconfigure.OutboxKafkaAutoConfiguration
+io.github.sid44tech.outbox.autoconfigure.OutboxRabbitAutoConfiguration
+io.github.sid44tech.outbox.autoconfigure.OutboxSqsAutoConfiguration
+io.github.sid44tech.outbox.autoconfigure.OutboxRelayAutoConfiguration

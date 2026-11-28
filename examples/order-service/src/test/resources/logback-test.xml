@@ -4,5 +4,5 @@
     <logger name="org.apache.kafka" level="WARN"/>
     <logger name="kafka" level="WARN"/>
     <logger name="state.change.logger" level="WARN"/>
-    <logger name="io.github.sidbhat.outbox" level="DEBUG"/>
+    <logger name="io.github.sid44tech.outbox" level="DEBUG"/>
 </configuration>

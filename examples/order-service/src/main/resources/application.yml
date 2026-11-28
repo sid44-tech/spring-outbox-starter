@@ -20,4 +20,4 @@ outbox:
 
 logging:
   level:
-    io.github.sidbhat.outbox: debug
+    io.github.sid44tech.outbox: debug

@@ -74,7 +74,7 @@ Requirements: Java 21, Spring Boot 3.4, PostgreSQL.
 
    ```xml
    <dependency>
-       <groupId>io.github.sidbhat</groupId>
+       <groupId>io.github.sid44-tech</groupId>
        <artifactId>outbox-spring-boot-starter</artifactId>
        <version>0.1.0-SNAPSHOT</version>
    </dependency>
